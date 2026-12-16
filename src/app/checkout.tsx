@@ -1,122 +1,285 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, Button, StyleSheet, Alert, ActivityIndicator } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { useStripe } from '@stripe/stripe-react-native';
 import { httpsCallable } from 'firebase/functions';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { functions, db } from '../lib/firebase';
+import { useCart } from '../context/cart';
+import { getPharmacies, type Pharmacy } from '../lib/pharmacies';
+import {
+  MediFlowButton,
+  MediFlowShell,
+  PageHeading,
+  PageScroll,
+  SectionTitle,
+  Surface,
+  uiStyles,
+} from '../components/medi-flow-ui';
+import { colors } from '../components/medi-flow-theme';
+
+type CheckoutItem = { id: string; name: string; category: string; quantity: number };
+
+function parseCart(rawCart: string, productId?: string, productName?: string): CheckoutItem[] {
+  if (!rawCart) {
+    return productId
+      ? [{ id: productId, name: productName || 'Selected product', category: 'Product', quantity: 1 }]
+      : [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(rawCart);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((entry): CheckoutItem[] => {
+      if (!entry || typeof entry !== 'object') return [];
+      const item = entry as Record<string, unknown>;
+      if (
+        typeof item.id !== 'string' ||
+        typeof item.name !== 'string' ||
+        typeof item.category !== 'string' ||
+        typeof item.quantity !== 'number' ||
+        !Number.isInteger(item.quantity) ||
+        item.quantity < 1
+      ) {
+        return [];
+      }
+      return [{ id: item.id, name: item.name, category: item.category, quantity: item.quantity }];
+    });
+  } catch {
+    return [];
+  }
+}
 
 export default function CheckoutScreen() {
-  const { pharmacyId, pharmacyName } = useLocalSearchParams<{ pharmacyId: string; pharmacyName: string }>();
+  const { pharmacyId, pharmacyName, cart, productId, productName } =
+    useLocalSearchParams<{
+      pharmacyId?: string;
+      pharmacyName?: string;
+      cart?: string;
+      productId?: string;
+      productName?: string;
+    }>();
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
-  const router = useRouter();
-
+  const { items: cartItems } = useCart();
   const [loading, setLoading] = useState(false);
   const [orderId, setOrderId] = useState<string | null>(null);
   const [orderStatus, setOrderStatus] = useState<string | null>(null);
+  const [pharmacies, setPharmacies] = useState<Pharmacy[]>([]);
+  const [selectedPharmacyId, setSelectedPharmacyId] = useState(
+    typeof pharmacyId === 'string' ? pharmacyId : ''
+  );
+  const [pharmacyLoading, setPharmacyLoading] = useState(true);
+  const [pharmacyError, setPharmacyError] = useState('');
+  const routeItems = useMemo(
+    () => parseCart(
+      typeof cart === 'string' ? cart : '',
+      typeof productId === 'string' ? productId : undefined,
+      typeof productName === 'string' ? productName : undefined
+    ),
+    [cart, productId, productName]
+  );
+  const items = routeItems.length > 0 ? routeItems : cartItems;
+  const selectedPharmacy = pharmacies.find((pharmacy) => pharmacy.id === selectedPharmacyId);
+  const resolvedPharmacyName = selectedPharmacy?.name ||
+    (typeof pharmacyName === 'string' ? pharmacyName : '');
 
-  // Écoute en temps réel la commande dans Firestore (pour détecter la confirmation du webhook)
+  useEffect(() => {
+    let active = true;
+    getPharmacies()
+      .then((result) => {
+        if (!active) return;
+        setPharmacies(result);
+        setSelectedPharmacyId((current) =>
+          current && result.some((pharmacy) => pharmacy.id === current)
+            ? current
+            : result[0]?.id ?? ''
+        );
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setPharmacyError(error instanceof Error ? error.message : 'Could not load pharmacies.');
+        }
+      })
+      .finally(() => {
+        if (active) setPharmacyLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   useEffect(() => {
     if (!orderId) return;
-    const unsubscribe = onSnapshot(
+    return onSnapshot(
       doc(db, 'orders', orderId),
-      (snap) => {
-        if (snap.exists()) {
-          setOrderStatus(snap.data().status);
-        }
+      (snapshot) => {
+        if (snapshot.exists()) setOrderStatus(String(snapshot.data().status ?? 'pending'));
       },
-      (err) => {
-        console.warn('Firestore snapshot error:', err.code);
-      }
+      (error) => setPharmacyError(`Could not check payment status: ${error.message}`)
     );
-    return unsubscribe;
   }, [orderId]);
 
   const handlePayDelivery = async () => {
-    if (!pharmacyId) return;
+    if (!selectedPharmacyId) return;
     setLoading(true);
+    setPharmacyError('');
     try {
-      // 1. Appel sécurisé à ta Cloud Function
       const createPayment = httpsCallable<
         { pharmacyId: string },
         { orderId: string; clientSecret: string }
       >(functions, 'createDeliveryPayment');
-
-      const response = await createPayment({ pharmacyId });
+      const response = await createPayment({ pharmacyId: selectedPharmacyId });
       const { orderId: newOrderId, clientSecret } = response.data;
       setOrderId(newOrderId);
 
-      // 2. Initialisation de la feuille de paiement Stripe
       const { error: initError } = await initPaymentSheet({
         merchantDisplayName: 'MediFlow Malta',
         paymentIntentClientSecret: clientSecret,
         returnURL: 'applipharmaciev2://stripe-redirect',
       });
-
       if (initError) {
-        Alert.alert('Erreur Stripe', initError.message);
-        setLoading(false);
+        setPharmacyError(`Stripe: ${initError.message}`);
         return;
       }
 
-      // 3. Affichage de la fenêtre de carte bancaire
       const { error: paymentError } = await presentPaymentSheet();
-
-      if (paymentError) {
-        if (paymentError.code !== 'Canceled') {
-          Alert.alert('Paiement échoué', paymentError.message);
-        }
-      } else {
-        Alert.alert('Succès', 'Paiement envoyé ! En attente de confirmation serveur...');
+      if (paymentError && paymentError.code !== 'Canceled') {
+        setPharmacyError(`Payment failed: ${paymentError.message}`);
+      } else if (!paymentError) {
+        setPharmacyError('Payment submitted. Waiting for server confirmation…');
       }
-    } catch (error: any) {
-      Alert.alert('Erreur serveur', error.message || 'Impossible de préparer le paiement.');
+    } catch (error) {
+      setPharmacyError(error instanceof Error ? error.message : 'Could not prepare the payment.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.header}>Livraison Express</Text>
-      <View style={styles.card}>
-        <Text style={styles.label}>Pharmacie sélectionnée :</Text>
-        <Text style={styles.value}>{pharmacyName || pharmacyId}</Text>
-        <Text style={styles.label}>Frais de livraison (fixés serveur) :</Text>
-        <Text style={styles.price}>2,50 €</Text>
-      </View>
+    <MediFlowShell activeTab="checkout">
+      <PageScroll>
+        <PageHeading
+          eyebrow="MediFlow"
+          title="Checkout"
+          description="Review your basket and choose a pharmacy for delivery."
+        />
+        {items.length > 0 ? (
+          <Surface>
+            <SectionTitle>Your basket</SectionTitle>
+            {items.map((item) => (
+              <View key={item.id} style={styles.itemRow}>
+                <View style={styles.itemText}>
+                  <Text style={styles.itemName}>{item.name}</Text>
+                  <Text style={uiStyles.small}>{item.category}</Text>
+                </View>
+                <Text style={styles.quantity}>× {item.quantity}</Text>
+              </View>
+            ))}
+            <Text style={styles.paymentNotice}>
+              Product prices are not included in this payment flow. Stripe currently charges the delivery fee only.
+            </Text>
+          </Surface>
+        ) : (
+          <Surface>
+            <SectionTitle>Your basket is empty</SectionTitle>
+            <Text style={uiStyles.label}>Add OTC or supply items from the Store to see them here.</Text>
+          </Surface>
+        )}
 
-      {loading ? (
-        <ActivityIndicator size="large" color="#007AFF" />
-      ) : (
-        <Button title="Payer la livraison (2,50 €)" onPress={handlePayDelivery} />
-      )}
+        <Surface>
+          <SectionTitle>Delivery pharmacy</SectionTitle>
+          {pharmacyLoading ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : pharmacies.length === 0 ? (
+            <Text style={uiStyles.label}>No pharmacy is available yet. Add a pharmacy before starting delivery payment.</Text>
+          ) : (
+            pharmacies.map((pharmacy) => {
+              const selected = pharmacy.id === selectedPharmacyId;
+              return (
+                <Pressable
+                  key={pharmacy.id}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: selected }}
+                  onPress={() => setSelectedPharmacyId(pharmacy.id)}
+                  style={[styles.pharmacyOption, selected && styles.selectedPharmacy]}
+                >
+                  <View style={styles.radioOuter}>
+                    {selected ? <View style={styles.radioInner} /> : null}
+                  </View>
+                  <View style={styles.pharmacyText}>
+                    <Text style={styles.itemName}>{pharmacy.name}</Text>
+                    <Text style={uiStyles.small}>{pharmacy.locality}</Text>
+                  </View>
+                </Pressable>
+              );
+            })
+          )}
+        </Surface>
 
-      {orderId && (
-        <View style={styles.statusBox}>
-          <Text style={styles.statusTitle}>Commande : {orderId}</Text>
-          <Text style={styles.statusValue}>
-            Statut Firestore : {orderStatus === 'paid' ? '✅ PAYÉE (Confirmée par Webhook)' : '⏳ En attente (pending)'}
-          </Text>
-        </View>
-      )}
+        <Surface style={styles.feeCard}>
+          <View style={styles.feeRow}>
+            <Text style={styles.feeTitle}>Delivery fee</Text>
+            <Text style={styles.feeAmount}>€2.50</Text>
+          </View>
+          <Text style={uiStyles.small}>Fixed by the server. Product prices are not charged by the existing Stripe function.</Text>
+          {resolvedPharmacyName ? (
+            <Text style={uiStyles.label}>Selected: {resolvedPharmacyName}</Text>
+          ) : null}
+        </Surface>
 
-      <View style={styles.backBtn}>
-        <Button title="Retour aux pharmacies" onPress={() => router.back()} color="#666" />
-      </View>
-    </View>
+        {pharmacyError ? <Text accessibilityRole="alert" style={styles.error}>{pharmacyError}</Text> : null}
+        <MediFlowButton
+          title={loading ? 'Preparing secure payment…' : 'Pay delivery fee · €2.50'}
+          onPress={handlePayDelivery}
+          disabled={loading || pharmacyLoading || !selectedPharmacyId}
+        />
+
+        {orderId ? (
+          <Surface style={styles.statusCard}>
+            <Text style={styles.statusTitle}>Order {orderId}</Text>
+            <Text style={styles.statusValue}>
+              {orderStatus === 'paid' ? 'Payment confirmed' : 'Waiting for server confirmation'}
+            </Text>
+          </Surface>
+        ) : null}
+      </PageScroll>
+    </MediFlowShell>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20, backgroundColor: '#F5F5F5', justifyContent: 'center' },
-  header: { fontSize: 24, fontWeight: 'bold', marginBottom: 20, textAlign: 'center' },
-  card: { backgroundColor: '#FFF', padding: 20, borderRadius: 12, marginBottom: 25, elevation: 2 },
-  label: { fontSize: 14, color: '#666', marginTop: 10 },
-  value: { fontSize: 18, fontWeight: 'bold', color: '#000', marginTop: 2 },
-  price: { fontSize: 22, fontWeight: 'bold', color: '#2E7D32', marginTop: 2 },
-  statusBox: { marginTop: 25, padding: 15, backgroundColor: '#E3F2FD', borderRadius: 10 },
-  statusTitle: { fontSize: 12, color: '#555' },
-  statusValue: { fontSize: 16, fontWeight: 'bold', marginTop: 5, color: '#0D47A1' },
-  backBtn: { marginTop: 30 }
+  itemRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  itemText: { flex: 1, gap: 3 },
+  itemName: { color: colors.text, fontSize: 16, fontWeight: '700' },
+  quantity: { color: colors.text, fontSize: 15, fontWeight: '700' },
+  paymentNotice: { color: colors.muted, fontSize: 13, lineHeight: 19, paddingTop: 4 },
+  pharmacyOption: {
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 16,
+    padding: 12,
+  },
+  selectedPharmacy: { borderColor: colors.primary, backgroundColor: colors.primaryTint },
+  radioOuter: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary },
+  pharmacyText: { flex: 1, gap: 2 },
+  feeCard: { gap: 8 },
+  feeRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  feeTitle: { color: colors.text, fontSize: 17, fontWeight: '700' },
+  feeAmount: { color: colors.primaryDark, fontSize: 22, fontWeight: '800' },
+  error: { color: colors.danger, fontSize: 14, lineHeight: 20 },
+  statusCard: { backgroundColor: colors.primaryTint, borderColor: colors.primaryTint },
+  statusTitle: { color: colors.muted, fontSize: 12 },
+  statusValue: { color: colors.primaryDark, fontSize: 16, fontWeight: '700' },
 });
