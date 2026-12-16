@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { useAuth } from '../context/auth';
 import { db } from '../lib/firebase';
 import {
-  MediFlowButton,
+  AnimatedButton,
   MediFlowShell,
   PageHeading,
   PageScroll,
@@ -37,6 +38,7 @@ const dateOptions = getDateOptions();
 
 export default function BookingScreen() {
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
   const [specialty, setSpecialty] = useState<(typeof specialties)[number]>(specialties[0]);
   const [date, setDate] = useState(dateOptions[0].value);
   const [timeSlot, setTimeSlot] = useState(timeSlots[0]);
@@ -67,7 +69,8 @@ export default function BookingScreen() {
   };
 
   return (
-    <MediFlowShell activeTab="booking">
+    <MediFlowShell>
+      <View style={styles.bookingPage}>
       <PageScroll>
         <PageHeading
           eyebrow="MediFlow"
@@ -80,15 +83,17 @@ export default function BookingScreen() {
             {specialties.map((option) => {
               const selected = specialty === option;
               return (
-                <Pressable
+                <AnimatedButton
                   key={option}
+                  title={option}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
                   onPress={() => setSpecialty(option)}
+                  variant="plain"
                   style={[styles.choice, selected && styles.selectedChoice]}
                 >
                   <Text style={[styles.choiceText, selected && styles.selectedText]}>{option}</Text>
-                </Pressable>
+                </AnimatedButton>
               );
             })}
           </View>
@@ -96,25 +101,32 @@ export default function BookingScreen() {
 
         <Surface>
           <SectionTitle>Select a date</SectionTitle>
-          <View style={styles.dateList}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.dateList}
+          >
             {dateOptions.map((option) => {
               const selected = date === option.value;
               return (
-                <Pressable
+                <AnimatedButton
                   key={option.value}
+                  title={`${option.weekday} ${option.day}`}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
                   onPress={() => setDate(option.value)}
+                  variant="plain"
+                  containerStyle={styles.dateButtonContainer}
                   style={[styles.dateChoice, selected && styles.selectedChoice]}
                 >
                   <View style={styles.dateContent}>
                     <Text style={[styles.dateWeekday, selected && styles.selectedText]}>{option.weekday}</Text>
                     <Text style={[styles.dateDay, selected && styles.selectedText]}>{option.day}</Text>
                   </View>
-                </Pressable>
+                </AnimatedButton>
               );
             })}
-          </View>
+          </ScrollView>
         </Surface>
 
         <Surface>
@@ -123,15 +135,18 @@ export default function BookingScreen() {
             {timeSlots.map((option) => {
               const selected = timeSlot === option;
               return (
-                <Pressable
+                <AnimatedButton
                   key={option}
+                  title={option}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
                   onPress={() => setTimeSlot(option)}
+                  variant="plain"
+                  containerStyle={styles.timeButtonContainer}
                   style={[styles.choice, selected && styles.selectedChoice]}
                 >
                   <Text style={[styles.choiceText, selected && styles.selectedText]}>{option}</Text>
-                </Pressable>
+                </AnimatedButton>
               );
             })}
           </View>
@@ -140,12 +155,15 @@ export default function BookingScreen() {
 
         {message ? <Text accessibilityRole="alert" style={styles.success}>{message}</Text> : null}
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-        <MediFlowButton
-          title={saving ? 'Sending request…' : 'Request appointment'}
+      </PageScroll>
+      <View style={[styles.confirmFooter, { bottom: Math.max(insets.bottom, 12) + 82 }]}>
+        <AnimatedButton
+          title={saving ? 'Sending request…' : 'Confirm Booking'}
           onPress={bookAppointment}
           disabled={saving || !user}
         />
-      </PageScroll>
+      </View>
+      </View>
     </MediFlowShell>
   );
 }
@@ -166,10 +184,12 @@ const styles = StyleSheet.create({
   choiceText: { color: colors.text, fontSize: 14, fontWeight: '600', textAlign: 'center' },
   selectedChoice: { backgroundColor: colors.primaryTint, borderColor: colors.primary },
   selectedText: { color: colors.primaryDark },
-  dateList: { flexDirection: 'row', justifyContent: 'space-between', gap: 6 },
+  bookingPage: { flex: 1 },
+  dateList: { flexDirection: 'row', gap: 10, paddingHorizontal: 2 },
+  dateButtonContainer: { width: 64 },
   dateChoice: {
-    flex: 1,
-    minHeight: 64,
+    minHeight: 68,
+    width: 64,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.border,
@@ -179,8 +199,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dateContent: { alignItems: 'center', gap: 2 },
+  timeButtonContainer: { width: '31%' },
   dateWeekday: { color: colors.muted, fontSize: 12, fontWeight: '600', textTransform: 'capitalize' },
   dateDay: { color: colors.text, fontSize: 13, fontWeight: '700' },
   success: { color: colors.primaryDark, fontSize: 14, lineHeight: 20 },
   error: { color: colors.danger, fontSize: 14, lineHeight: 20 },
+  confirmFooter: {
+    position: 'absolute',
+    left: 20,
+    right: 20,
+    padding: 8,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.82)',
+    shadowColor: '#183B38',
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 5,
+  },
 });

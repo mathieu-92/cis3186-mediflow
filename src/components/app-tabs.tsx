@@ -1,1 +1,1 @@
-export { MediFlowTabs as default } from './medi-flow-tabs';
+export { default } from './medi-flow-tabs';

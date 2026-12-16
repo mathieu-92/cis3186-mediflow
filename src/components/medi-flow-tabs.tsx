@@ -1,68 +1,99 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, type MediFlowTab } from './medi-flow-theme';
+import { BlurView } from 'expo-blur';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import type { BottomTabBarProps } from 'expo-router/js-tabs';
+import type { ComponentProps } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { AnimatedButton } from './medi-flow-ui';
+import { colors } from './medi-flow-theme';
 
-const tabs: { key: MediFlowTab; label: string; path: '/' | '/store' | '/booking' | '/checkout' }[] = [
-  { key: 'index', label: 'My Day', path: '/' },
-  { key: 'store', label: 'Store', path: '/store' },
-  { key: 'booking', label: 'Booking', path: '/booking' },
-  { key: 'checkout', label: 'Checkout', path: '/checkout' },
-];
+const tabLabels: Record<string, string> = {
+  index: 'My Day',
+  store: 'Store',
+  booking: 'Booking',
+  checkout: 'Checkout',
+};
 
-export function MediFlowTabs({ activeTab }: { activeTab: MediFlowTab }) {
-  const router = useRouter();
+const tabIcons: Record<string, ComponentProps<typeof Ionicons>['name']> = {
+  index: 'sunny',
+  store: 'bag-handle',
+  booking: 'calendar',
+  checkout: 'card',
+};
+
+export default function MediFlowTabs({ state, navigateToTab, insets }: BottomTabBarProps) {
+  const routes = state.routes.filter((route) => tabLabels[route.name]);
+  if (!routes.length) return null;
 
   return (
-    <SafeAreaView edges={['bottom']} style={styles.safeArea}>
-      <View accessibilityRole="tablist" style={styles.tabBar}>
-        {tabs.map((tab) => {
-          const selected = tab.key === activeTab;
-          return (
-            <Pressable
-              key={tab.key}
-              accessibilityRole="tab"
-              accessibilityState={{ selected }}
-              onPress={() => router.replace(tab.path)}
-              style={({ pressed }) => [
-                styles.tab,
-                selected && styles.selectedTab,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={[styles.tabText, selected && styles.selectedText]}>{tab.label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    </SafeAreaView>
+    <View pointerEvents="box-none" style={[styles.positioner, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+      <BlurView intensity={78} tint="light" style={styles.glass}>
+        <View style={styles.glassTint}>
+          {routes.map((route) => {
+            const selected = state.routes[state.index]?.key === route.key;
+            const label = tabLabels[route.name];
+            return (
+              <AnimatedButton
+                key={route.key}
+                title={label}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                onPress={() => navigateToTab(route.key)}
+                variant="plain"
+                containerStyle={styles.tabItem}
+                style={[styles.tabButton, selected && styles.selectedTabButton]}
+              >
+                <View style={styles.tabContent}>
+                  <Ionicons
+                    name={tabIcons[route.name]}
+                    size={20}
+                    color={selected ? colors.primaryDark : colors.muted}
+                  />
+                  <Text style={[styles.tabLabel, selected && styles.selectedTabLabel]}>{label}</Text>
+                </View>
+              </AnimatedButton>
+            );
+          })}
+        </View>
+      </BlurView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    backgroundColor: colors.surface,
-    borderTopColor: colors.border,
-    borderTopWidth: StyleSheet.hairlineWidth,
+  positioner: {
+    position: 'absolute',
+    left: 14,
+    right: 14,
+    bottom: 0,
+    paddingTop: 8,
+    alignItems: 'center',
   },
-  tabBar: {
-    minHeight: 64,
+  glass: {
+    width: '100%',
+    maxWidth: 520,
+    borderRadius: 28,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.8)',
+    shadowColor: '#183B38',
+    shadowOpacity: 0.16,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
+  },
+  glassTint: {
+    minHeight: 70,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingHorizontal: 8,
-    gap: 4,
+    backgroundColor: 'rgba(255,255,255,0.68)',
+    paddingHorizontal: 6,
+    paddingVertical: 5,
+    gap: 3,
   },
-  tab: {
-    flex: 1,
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 16,
-    paddingHorizontal: 4,
-  },
-  selectedTab: { backgroundColor: colors.primaryTint },
-  tabText: { color: colors.muted, fontSize: 12, fontWeight: '600', textAlign: 'center' },
-  selectedText: { color: colors.primaryDark, fontWeight: '700' },
-  pressed: { opacity: 0.72 },
+  tabItem: { flex: 1 },
+  tabButton: { flex: 1, minHeight: 58, paddingHorizontal: 2 },
+  selectedTabButton: { backgroundColor: 'rgba(221,243,239,0.82)', borderRadius: 20 },
+  tabContent: { alignItems: 'center', justifyContent: 'center', gap: 3 },
+  tabLabel: { color: colors.muted, fontSize: 10, fontWeight: '600', letterSpacing: 0.1 },
+  selectedTabLabel: { color: colors.primaryDark, fontWeight: '700' },
 });

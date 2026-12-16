@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
   collection,
@@ -16,7 +16,7 @@ import { signOut } from 'firebase/auth';
 import { useAuth } from '../context/auth';
 import { auth, db } from '../lib/firebase';
 import {
-  MediFlowButton,
+  AnimatedButton,
   MediFlowShell,
   PageHeading,
   PageScroll,
@@ -44,10 +44,14 @@ function localDateKey(date: Date) {
 }
 
 const demoTreatments = [
-  { medicationName: 'Vitamin C', dosage: '500 mg', timeOfDay: 'Morning', remainingDoses: 12, linkedProductId: 'demo-vitamin-c' },
-  { medicationName: 'Magnesium', dosage: '200 mg', timeOfDay: 'Evening', remainingDoses: 3, linkedProductId: 'demo-magnesium' },
-  { medicationName: 'Vitamin D', dosage: '1000 IU', timeOfDay: 'Afternoon', remainingDoses: 20, linkedProductId: 'demo-vitamin-d' },
+  { medicationName: 'Paracetamol', dosage: '500 mg', timeOfDay: 'Morning', remainingDoses: 12, linkedProductId: 'demo-paracetamol-500mg' },
+  { medicationName: 'Magnesium', dosage: '200 mg', timeOfDay: 'Evening', remainingDoses: 3, linkedProductId: 'demo-magnesium-200' },
+  { medicationName: 'Vitamin D3', dosage: '1000 IU', timeOfDay: 'Afternoon', remainingDoses: 20, linkedProductId: 'demo-vitamin-d3' },
 ];
+
+function normalizeProductName(name: string) {
+  return name.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
 
 export default function MyDayScreen() {
   const { user } = useAuth();
@@ -56,8 +60,15 @@ export default function MyDayScreen() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [seeding, setSeeding] = useState(false);
-  const [message, setMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState('');
+  const [doseFeedback, setDoseFeedback] = useState('');
   const today = localDateKey(new Date());
+
+  useEffect(() => {
+    if (!doseFeedback) return;
+    const timer = setTimeout(() => setDoseFeedback(''), 2000);
+    return () => clearTimeout(timer);
+  }, [doseFeedback]);
 
   useEffect(() => {
     if (!user) return;
@@ -78,7 +89,7 @@ export default function MyDayScreen() {
         setLoading(false);
       },
       (error) => {
-        setMessage(`Could not load treatments: ${error.message}`);
+        setErrorMessage(`Could not load treatments: ${error.message}`);
         setLoading(false);
       }
     );
@@ -86,7 +97,7 @@ export default function MyDayScreen() {
 
   const takeDose = async (treatment: Treatment) => {
     setBusyId(treatment.id);
-    setMessage('');
+    setErrorMessage('');
     try {
       const treatmentRef = doc(db, 'health_treatments', treatment.id);
       const didTake = await runTransaction(db, async (transaction) => {
@@ -103,9 +114,13 @@ export default function MyDayScreen() {
         });
         return true;
       });
-      setMessage(didTake ? 'Dose marked as taken.' : 'Today’s dose is already recorded or no doses remain.');
+      setDoseFeedback(
+        didTake
+          ? `${treatment.medicationName} · Dose recorded`
+          : 'Today’s dose is already recorded or no doses remain.'
+      );
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Could not update this treatment.');
+      setErrorMessage(error instanceof Error ? error.message : 'Could not update this treatment.');
     } finally {
       setBusyId(null);
     }
@@ -114,18 +129,23 @@ export default function MyDayScreen() {
   const seedDemoData = async () => {
     if (!user) return;
     setSeeding(true);
-    setMessage('');
+    setErrorMessage('');
     try {
       const catalogSnapshot = await getDocs(collection(db, 'catalog_items'));
-      const productIds = catalogSnapshot.docs.map((product) => product.id);
       const batch = writeBatch(db);
-      for (const [index, treatment] of demoTreatments.entries()) {
+      for (const treatment of demoTreatments) {
         const treatmentRef = doc(collection(db, 'health_treatments'));
+        const treatmentName = normalizeProductName(treatment.medicationName);
+        const linkedCatalogItem = catalogSnapshot.docs.find((product) => {
+          const data = product.data();
+          const productName = normalizeProductName(
+            String(data.name ?? data.medicationName ?? '')
+          );
+          return productName === treatmentName || productName.startsWith(treatmentName);
+        });
         batch.set(treatmentRef, {
           ...treatment,
-          linkedProductId: productIds.length
-            ? productIds[index % productIds.length]
-            : treatment.linkedProductId,
+          linkedProductId: linkedCatalogItem?.id ?? treatment.linkedProductId,
           uid: user.uid,
           doseTakenOn: null,
           createdAt: serverTimestamp(),
@@ -133,7 +153,7 @@ export default function MyDayScreen() {
       }
       await batch.commit();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Could not add demo treatments.');
+      setErrorMessage(error instanceof Error ? error.message : 'Could not add demo treatments.');
     } finally {
       setSeeding(false);
     }
@@ -144,26 +164,34 @@ export default function MyDayScreen() {
   };
 
   return (
-    <MediFlowShell activeTab="index">
+    <MediFlowShell>
       <PageScroll>
         <PageHeading
-          eyebrow="MediFlow"
+          eyebrow={new Date().toLocaleDateString(undefined, {
+            weekday: 'long',
+            month: 'long',
+            day: 'numeric',
+          })}
           title="My Day"
-          description={user?.email ? `Your daily care plan · ${user.email}` : 'Your daily care plan'}
-          trailing={<MediFlowButton title="Sign out" onPress={handleSignOut} variant="secondary" />}
+          trailing={<AnimatedButton title="Sign out" onPress={handleSignOut} variant="plain" />}
         />
         <View style={styles.sectionHeader}>
           <SectionTitle>Today’s treatments</SectionTitle>
           <Text style={uiStyles.small}>{treatments.length} scheduled</Text>
         </View>
-        {message ? <Text accessibilityRole="alert" style={styles.message}>{message}</Text> : null}
+        {errorMessage ? <Text accessibilityRole="alert" style={styles.message}>{errorMessage}</Text> : null}
+        {doseFeedback ? (
+          <View accessibilityRole="status" style={styles.doseFeedback}>
+            <Text style={styles.doseFeedbackText}>{doseFeedback}</Text>
+          </View>
+        ) : null}
         {loading ? (
           <ActivityIndicator size="large" color={colors.primary} />
         ) : treatments.length === 0 ? (
           <Surface>
             <Text style={styles.emptyTitle}>Your plan is clear</Text>
             <Text style={uiStyles.label}>Add a few sample treatments to explore MediFlow.</Text>
-            <MediFlowButton
+            <AnimatedButton
               title={seeding ? 'Adding demo treatments…' : 'Seed Demo Data'}
               onPress={seedDemoData}
               disabled={seeding}
@@ -180,35 +208,29 @@ export default function MyDayScreen() {
                     <Text style={styles.medicationName}>{treatment.medicationName}</Text>
                     <Text style={uiStyles.label}>{treatment.dosage} · {treatment.timeOfDay}</Text>
                   </View>
-                  <Pressable
+                  <AnimatedButton
+                    title={isTaken ? 'Taken' : 'Take dose'}
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: isTaken, disabled: isTaken || treatment.remainingDoses <= 0 }}
                     disabled={isTaken || treatment.remainingDoses <= 0 || busyId === treatment.id}
                     onPress={() => takeDose(treatment)}
-                    style={[styles.checkButton, isTaken && styles.checkedButton]}
-                  >
-                    {busyId === treatment.id ? (
-                      <ActivityIndicator color={colors.primary} />
-                    ) : (
-                      <Text style={[styles.checkText, isTaken && styles.checkedText]}>{isTaken ? 'Taken' : 'Take dose'}</Text>
-                    )}
-                  </Pressable>
+                    variant={isTaken ? 'primary' : 'secondary'}
+                    style={styles.checkButton}
+                  />
                 </View>
                 <View style={styles.doseRow}>
-                  <Text style={uiStyles.label}>Remaining doses</Text>
-                  <Text style={[styles.doseCount, isLow && styles.lowDoseCount]}>{treatment.remainingDoses}</Text>
-                </View>
-                {isLow ? (
-                  <View style={styles.replenishBox}>
-                    <View style={styles.replenishTop}>
-                      <View style={styles.alertBadge}>
-                        <Text style={styles.alertBadgeText}>LOW STOCK</Text>
-                      </View>
-                      <Text style={styles.lowDoseMessage}>Replenish before you run out</Text>
-                    </View>
-                    <MediFlowButton
-                      title="Replenish Now"
+                  {isLow ? (
+                    <Text style={styles.lowStockPill}>Low stock · {treatment.remainingDoses} left</Text>
+                  ) : (
+                    <Text style={uiStyles.small}>
+                      {treatment.remainingDoses} dose{treatment.remainingDoses === 1 ? '' : 's'} left
+                    </Text>
+                  )}
+                  {isLow ? (
+                    <AnimatedButton
+                      title="Replenish"
                       variant="danger"
+                      style={styles.replenishButton}
                       onPress={() => router.push({
                         pathname: '/store',
                         params: {
@@ -217,8 +239,8 @@ export default function MyDayScreen() {
                         },
                       })}
                     />
-                  </View>
-                ) : null}
+                  ) : null}
+                </View>
               </Surface>
             );
           })
@@ -229,31 +251,35 @@ export default function MyDayScreen() {
 }
 
 const styles = StyleSheet.create({
-  sectionHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  sectionHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 2 },
   message: { color: colors.danger, fontSize: 14, lineHeight: 20 },
-  emptyTitle: { color: colors.text, fontSize: 18, fontWeight: '700' },
-  treatmentCard: { gap: 14 },
-  treatmentTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  treatmentDetails: { flex: 1, gap: 4 },
-  medicationName: { color: colors.text, fontSize: 18, fontWeight: '700' },
-  checkButton: {
-    minWidth: 90,
-    minHeight: 48,
-    borderRadius: 16,
+  doseFeedback: {
+    alignSelf: 'flex-start',
     backgroundColor: colors.primaryTint,
-    justifyContent: 'center',
-    alignItems: 'center',
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  doseFeedbackText: { color: colors.primaryDark, fontSize: 13, fontWeight: '600' },
+  emptyTitle: { color: colors.text, fontSize: 18, fontWeight: '700' },
+  treatmentCard: { padding: 14, gap: 10 },
+  treatmentTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  treatmentDetails: { flex: 1, gap: 3 },
+  medicationName: { color: colors.text, fontSize: 16, fontWeight: '700' },
+  checkButton: {
+    minWidth: 76,
+    minHeight: 48,
     paddingHorizontal: 12,
   },
-  checkedButton: { backgroundColor: colors.primary },
-  checkText: { color: colors.primaryDark, fontSize: 13, fontWeight: '700' },
-  checkedText: { color: colors.surface },
-  doseRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  doseCount: { color: colors.text, fontSize: 18, fontWeight: '700' },
-  lowDoseCount: { color: colors.danger },
-  replenishBox: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12, gap: 10 },
-  replenishTop: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-  alertBadge: { backgroundColor: colors.dangerTint, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
-  alertBadgeText: { color: colors.danger, fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },
-  lowDoseMessage: { color: colors.danger, fontSize: 14, fontWeight: '600' },
+  doseRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  lowStockPill: {
+    color: colors.danger,
+    backgroundColor: colors.dangerTint,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  replenishButton: { minHeight: 48, paddingHorizontal: 12, borderRadius: 14 },
 });

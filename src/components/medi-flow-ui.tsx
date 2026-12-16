@@ -1,17 +1,26 @@
-import type { PropsWithChildren, ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import AppTabs from './app-tabs';
-import { colors, type MediFlowTab } from './medi-flow-theme';
+import { useState, type PropsWithChildren, type ReactNode } from 'react';
+import {
+  Animated,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type AccessibilityRole,
+  type AccessibilityState,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
+import { colors } from './medi-flow-theme';
 
-export function MediFlowShell({
-  activeTab,
-  children,
-}: PropsWithChildren<{ activeTab: MediFlowTab }>) {
+export function MediFlowShell({ children }: PropsWithChildren) {
   return (
-    <View style={styles.shell}>
+    <SafeAreaView edges={['top']} style={styles.shell}>
       <View style={styles.content}>{children}</View>
-      <AppTabs activeTab={activeTab} />
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -58,45 +67,84 @@ export function Surface({ children, style }: PropsWithChildren<{ style?: StylePr
   return <View style={[styles.surface, style]}>{children}</View>;
 }
 
-export function MediFlowButton({
+export function AnimatedButton({
   title,
+  children,
   onPress,
   disabled = false,
   variant = 'primary',
+  containerStyle,
   style,
-}: {
+  textStyle,
+  accessibilityRole = 'button',
+  accessibilityLabel,
+  accessibilityState,
+}: PropsWithChildren<{
   title: string;
   onPress: () => void;
   disabled?: boolean;
-  variant?: 'primary' | 'secondary' | 'danger';
+  variant?: 'primary' | 'secondary' | 'danger' | 'plain';
+  containerStyle?: StyleProp<ViewStyle>;
   style?: StyleProp<ViewStyle>;
-}) {
+  textStyle?: StyleProp<TextStyle>;
+  accessibilityRole?: AccessibilityRole;
+  accessibilityLabel?: string;
+  accessibilityState?: AccessibilityState;
+}>) {
+  const [scale] = useState(() => new Animated.Value(1));
+
+  const animateScale = (toValue: number) => {
+    Animated.spring(scale, {
+      toValue,
+      useNativeDriver: true,
+      stiffness: 340,
+      damping: 22,
+      mass: 0.6,
+    }).start();
+  };
+
+  const handlePressIn = () => {
+    animateScale(0.96);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch((error: unknown) => {
+      console.warn('Haptic feedback unavailable:', error);
+    });
+  };
+
   return (
-    <Pressable
-      accessibilityRole="button"
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.button,
-        variant === 'primary' && styles.primaryButton,
-        variant === 'secondary' && styles.secondaryButton,
-        variant === 'danger' && styles.dangerButton,
-        disabled && styles.disabledButton,
-        pressed && !disabled && styles.pressedButton,
-        style,
-      ]}
-    >
-      <Text
+    <Animated.View style={[styles.animatedButton, containerStyle, { transform: [{ scale }] }]}>
+      <Pressable
+        accessibilityRole={accessibilityRole}
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={accessibilityState}
+        disabled={disabled}
+        onPress={onPress}
+        onPressIn={handlePressIn}
+        onPressOut={() => animateScale(1)}
         style={[
-          styles.buttonText,
-          variant !== 'primary' && styles.secondaryButtonText,
-          variant === 'danger' && styles.dangerButtonText,
-          disabled && styles.disabledButtonText,
+          styles.button,
+          variant === 'primary' && styles.primaryButton,
+          variant === 'secondary' && styles.secondaryButton,
+          variant === 'danger' && styles.dangerButton,
+          variant === 'plain' && styles.plainButton,
+          disabled && styles.disabledButton,
+          style,
         ]}
       >
-        {title}
-      </Text>
-    </Pressable>
+        {children ?? (
+          <Text
+            style={[
+              styles.buttonText,
+              variant !== 'primary' && styles.secondaryButtonText,
+              variant === 'danger' && styles.dangerButtonText,
+              disabled && styles.disabledButtonText,
+              textStyle,
+            ]}
+          >
+            {title}
+          </Text>
+        )}
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -105,23 +153,8 @@ export const uiStyles = StyleSheet.create({
   body: { color: colors.text, fontSize: 16, lineHeight: 23 },
   small: { color: colors.muted, fontSize: 13, lineHeight: 18 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  wrapRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  wrapRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
   fieldLabel: { color: colors.text, fontSize: 14, fontWeight: '600', marginBottom: 8 },
-  chip: {
-    minHeight: 48,
-    minWidth: 48,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-  },
-  chipSelected: {
-    backgroundColor: colors.primaryTint,
-    borderColor: colors.primary,
-  },
 });
 
 const styles = StyleSheet.create({
@@ -132,24 +165,29 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 760,
     alignSelf: 'center',
-    padding: 20,
-    paddingBottom: 28,
-    gap: 20,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 160,
+    gap: 18,
   },
-  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
-  headingText: { flex: 1, gap: 5 },
-  eyebrow: { color: colors.primary, fontSize: 12, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase' },
-  title: { color: colors.text, fontSize: 30, fontWeight: '700', letterSpacing: -0.5 },
-  description: { color: colors.muted, fontSize: 15, lineHeight: 21, marginTop: 2 },
-  sectionTitle: { color: colors.text, fontSize: 19, fontWeight: '700' },
+  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 14 },
+  headingText: { flex: 1, gap: 3 },
+  eyebrow: { color: colors.muted, fontSize: 11, fontWeight: '700', letterSpacing: 1.15, textTransform: 'uppercase' },
+  title: { color: colors.text, fontSize: 26, fontWeight: '600', letterSpacing: -0.55 },
+  description: { color: colors.muted, fontSize: 14, lineHeight: 19, marginTop: 1 },
+  sectionTitle: { color: colors.text, fontSize: 17, fontWeight: '600', letterSpacing: -0.2 },
   surface: {
     backgroundColor: colors.surface,
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: 22,
+    borderRadius: 20,
     padding: 18,
-    gap: 12,
+    gap: 14,
+    shadowColor: '#15322F',
+    shadowOpacity: 0.045,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 1,
   },
+  animatedButton: { alignSelf: 'stretch' },
   button: {
     minHeight: 52,
     minWidth: 48,
@@ -159,12 +197,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
   },
   primaryButton: { backgroundColor: colors.primary },
-  secondaryButton: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  dangerButton: { backgroundColor: colors.dangerTint, borderWidth: 1, borderColor: colors.danger },
-  buttonText: { color: colors.surface, fontSize: 15, fontWeight: '700', textAlign: 'center' },
+  secondaryButton: { backgroundColor: colors.primaryTint },
+  dangerButton: { backgroundColor: colors.dangerTint, borderWidth: 1, borderColor: '#FFD6D6' },
+  plainButton: { backgroundColor: 'transparent', paddingHorizontal: 8 },
+  buttonText: { color: colors.surface, fontSize: 15, fontWeight: '600', textAlign: 'center' },
   secondaryButtonText: { color: colors.primaryDark },
   dangerButtonText: { color: colors.danger },
-  disabledButton: { backgroundColor: colors.background, borderColor: colors.border },
+  disabledButton: { backgroundColor: '#E8ECEF' },
   disabledButtonText: { color: colors.disabled },
-  pressedButton: { opacity: 0.78 },
 });

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useStripe } from '@stripe/stripe-react-native';
 import { httpsCallable } from 'firebase/functions';
@@ -8,7 +8,7 @@ import { functions, db } from '../lib/firebase';
 import { useCart } from '../context/cart';
 import { getPharmacies, type Pharmacy } from '../lib/pharmacies';
 import {
-  MediFlowButton,
+  AnimatedButton,
   MediFlowShell,
   PageHeading,
   PageScroll,
@@ -19,6 +19,8 @@ import {
 import { colors } from '../components/medi-flow-theme';
 
 type CheckoutItem = { id: string; name: string; category: string; quantity: number };
+
+const FALLBACK_PHARMACY_ID = '7JzWjTN3eojXFOxwNpAw';
 
 function parseCart(rawCart: string, productId?: string, productName?: string): CheckoutItem[] {
   if (!rawCart) {
@@ -65,7 +67,7 @@ export default function CheckoutScreen() {
   const [orderStatus, setOrderStatus] = useState<string | null>(null);
   const [pharmacies, setPharmacies] = useState<Pharmacy[]>([]);
   const [selectedPharmacyId, setSelectedPharmacyId] = useState(
-    typeof pharmacyId === 'string' ? pharmacyId : ''
+    typeof pharmacyId === 'string' ? pharmacyId : FALLBACK_PHARMACY_ID
   );
   const [pharmacyLoading, setPharmacyLoading] = useState(true);
   const [pharmacyError, setPharmacyError] = useState('');
@@ -80,7 +82,11 @@ export default function CheckoutScreen() {
   const items = routeItems.length > 0 ? routeItems : cartItems;
   const selectedPharmacy = pharmacies.find((pharmacy) => pharmacy.id === selectedPharmacyId);
   const resolvedPharmacyName = selectedPharmacy?.name ||
-    (typeof pharmacyName === 'string' ? pharmacyName : '');
+    (selectedPharmacyId === FALLBACK_PHARMACY_ID
+      ? 'Fallback pharmacy'
+      : typeof pharmacyName === 'string'
+        ? pharmacyName
+        : '');
 
   useEffect(() => {
     let active = true;
@@ -88,15 +94,27 @@ export default function CheckoutScreen() {
       .then((result) => {
         if (!active) return;
         setPharmacies(result);
-        setSelectedPharmacyId((current) =>
-          current && result.some((pharmacy) => pharmacy.id === current)
-            ? current
-            : result[0]?.id ?? ''
-        );
+        if (result.length === 0) {
+          setSelectedPharmacyId(FALLBACK_PHARMACY_ID);
+          setPharmacyError(
+            `No pharmacies were returned. Using fallback pharmacy ${FALLBACK_PHARMACY_ID}.`
+          );
+          return;
+        }
+        setSelectedPharmacyId((current) => {
+          const routePharmacyExists =
+            typeof pharmacyId === 'string' && result.some((pharmacy) => pharmacy.id === pharmacyId);
+          return routePharmacyExists ? pharmacyId : result[0].id;
+        });
+        setPharmacyError('');
       })
       .catch((error: unknown) => {
         if (active) {
-          setPharmacyError(error instanceof Error ? error.message : 'Could not load pharmacies.');
+          const details = error instanceof Error ? error.message : 'Could not load pharmacies.';
+          setSelectedPharmacyId(FALLBACK_PHARMACY_ID);
+          setPharmacyError(
+            `${details} Using fallback pharmacy ${FALLBACK_PHARMACY_ID}.`
+          );
         }
       })
       .finally(() => {
@@ -105,7 +123,7 @@ export default function CheckoutScreen() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [pharmacyId]);
 
   useEffect(() => {
     if (!orderId) return;
@@ -155,15 +173,14 @@ export default function CheckoutScreen() {
   };
 
   return (
-    <MediFlowShell activeTab="checkout">
+    <MediFlowShell>
       <PageScroll>
         <PageHeading
           eyebrow="MediFlow"
           title="Checkout"
-          description="Review your basket and choose a pharmacy for delivery."
         />
         {items.length > 0 ? (
-          <Surface>
+          <Surface style={styles.compactCard}>
             <SectionTitle>Your basket</SectionTitle>
             {items.map((item) => (
               <View key={item.id} style={styles.itemRow}>
@@ -174,32 +191,34 @@ export default function CheckoutScreen() {
                 <Text style={styles.quantity}>× {item.quantity}</Text>
               </View>
             ))}
-            <Text style={styles.paymentNotice}>
-              Product prices are not included in this payment flow. Stripe currently charges the delivery fee only.
-            </Text>
+            <Text style={styles.paymentNotice}>Stripe currently charges the €2.50 delivery fee only.</Text>
           </Surface>
         ) : (
-          <Surface>
+          <Surface style={styles.compactCard}>
             <SectionTitle>Your basket is empty</SectionTitle>
             <Text style={uiStyles.label}>Add OTC or supply items from the Store to see them here.</Text>
           </Surface>
         )}
 
-        <Surface>
+        <Surface style={styles.compactCard}>
           <SectionTitle>Delivery pharmacy</SectionTitle>
           {pharmacyLoading ? (
             <ActivityIndicator size="small" color={colors.primary} />
           ) : pharmacies.length === 0 ? (
-            <Text style={uiStyles.label}>No pharmacy is available yet. Add a pharmacy before starting delivery payment.</Text>
+            <Text style={uiStyles.label}>
+              Using fallback pharmacy reference {FALLBACK_PHARMACY_ID}.
+            </Text>
           ) : (
             pharmacies.map((pharmacy) => {
               const selected = pharmacy.id === selectedPharmacyId;
               return (
-                <Pressable
+                <AnimatedButton
                   key={pharmacy.id}
+                  title={pharmacy.name}
                   accessibilityRole="radio"
                   accessibilityState={{ checked: selected }}
                   onPress={() => setSelectedPharmacyId(pharmacy.id)}
+                  variant="plain"
                   style={[styles.pharmacyOption, selected && styles.selectedPharmacy]}
                 >
                   <View style={styles.radioOuter}>
@@ -209,25 +228,24 @@ export default function CheckoutScreen() {
                     <Text style={styles.itemName}>{pharmacy.name}</Text>
                     <Text style={uiStyles.small}>{pharmacy.locality}</Text>
                   </View>
-                </Pressable>
+                </AnimatedButton>
               );
             })
           )}
         </Surface>
 
-        <Surface style={styles.feeCard}>
+        <Surface style={[styles.compactCard, styles.feeCard]}>
           <View style={styles.feeRow}>
             <Text style={styles.feeTitle}>Delivery fee</Text>
             <Text style={styles.feeAmount}>€2.50</Text>
           </View>
-          <Text style={uiStyles.small}>Fixed by the server. Product prices are not charged by the existing Stripe function.</Text>
-          {resolvedPharmacyName ? (
-            <Text style={uiStyles.label}>Selected: {resolvedPharmacyName}</Text>
-          ) : null}
+          <Text style={uiStyles.small}>
+            {resolvedPharmacyName ? `${resolvedPharmacyName} · ` : ''}Fixed by the server.
+          </Text>
         </Surface>
 
         {pharmacyError ? <Text accessibilityRole="alert" style={styles.error}>{pharmacyError}</Text> : null}
-        <MediFlowButton
+        <AnimatedButton
           title={loading ? 'Preparing secure payment…' : 'Pay delivery fee · €2.50'}
           onPress={handlePayDelivery}
           disabled={loading || pharmacyLoading || !selectedPharmacyId}
@@ -247,6 +265,7 @@ export default function CheckoutScreen() {
 }
 
 const styles = StyleSheet.create({
+  compactCard: { padding: 16, gap: 10 },
   itemRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   itemText: { flex: 1, gap: 3 },
   itemName: { color: colors.text, fontSize: 16, fontWeight: '700' },
@@ -274,10 +293,10 @@ const styles = StyleSheet.create({
   },
   radioInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary },
   pharmacyText: { flex: 1, gap: 2 },
-  feeCard: { gap: 8 },
+  feeCard: { gap: 6 },
   feeRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   feeTitle: { color: colors.text, fontSize: 17, fontWeight: '700' },
-  feeAmount: { color: colors.primaryDark, fontSize: 22, fontWeight: '800' },
+  feeAmount: { color: colors.primaryDark, fontSize: 19, fontWeight: '800' },
   error: { color: colors.danger, fontSize: 14, lineHeight: 20 },
   statusCard: { backgroundColor: colors.primaryTint, borderColor: colors.primaryTint },
   statusTitle: { color: colors.muted, fontSize: 12 },
