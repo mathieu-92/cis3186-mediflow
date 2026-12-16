@@ -1,56 +1,36 @@
-# Welcome to your Expo app 👋
+# MediFlow — Smart Treatment Tracker & Pharmacy M-Commerce
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Cross-platform mobile application built with **React Native** and **Expo** for the **CIS3186 (Mobile Device Programming)** course at the University of Malta. MediFlow bridges daily treatment adherence tracking with pharmacy inventory management and M-commerce ordering.
 
-## Get started
+## Team
+* **Salducci Mathieu**
+* **Ethan Cossais**
+* **Axel Mollard**
+* **Pedro Vianna**
+* **Pablo López**
+* **Georgian Sorin Iancu**
 
-1. Install dependencies
+## Key Features
+* **My Day:** Daily medication adherence checklist with a dynamic *Replenish Now* alert triggered whenever stock drops below 5 remaining doses.
+* **Store:** Categorized pharmacy catalog separating OTC items and medical supplies (direct 1-click checkout) from prescription medications (clinical verification and pharmacy approval workflow).
+* **Booking:** Date and time slot selector for medical appointments and teleconsultations.
+* **Checkout:** Secure payment processing powered by **Firebase Cloud Functions** and **Stripe** with real-time order status synchronization in Firestore.
+* **Accessibility & UX:** Minimum $48\times48\text{dp}$ touch targets, high-contrast Material 3 interface, and usability evaluation using the **System Usability Scale (SUS)**.
 
+## Tech Stack
+* **Mobile Frontend:** React Native + Expo + Material UI / React Native Paper
+* **Backend & Database:** Firebase Authentication, Cloud Firestore, Firebase Cloud Functions
+* **Payments:** Stripe Checkout & Webhooks
+* **Version Control:** Git & GitHub
+
+## Firestore Data Schema
+* `users`: `userId` (PK), `name`
+* `health_treatments`: `treatmentId` (PK), `userId` (FK), `medicationName`, `remainingDoses`, `linkedProductId` (FK)
+* `catalog_items`: `itemId` (PK), `title & type`, `price`, `stockOrSlots`, `isSubscription`, `healthCategory`
+* `orders_bookings`: `orderId` (PK), `userId` (FK), `treatments` (Array), `items` (Array), `status`
+
+## Local Setup & Installation
+1. Clone the repository:
    ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
-```
-
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
-
-### Other setup steps
-
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+   git clone [https://github.com/mathieu-92/cis3186-mediflow.git](https://github.com/mathieu-92/cis3186-mediflow.git)
+   cd cis3186-mediflow
