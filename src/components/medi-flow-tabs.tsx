@@ -26,7 +26,7 @@ export default function MediFlowTabs({ state, navigateToTab, insets }: BottomTab
 
   return (
     <View pointerEvents="box-none" style={[styles.positioner, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-      <BlurView intensity={78} tint="light" style={styles.glass}>
+      <BlurView intensity={78} tint="dark" style={styles.glass}>
         <View style={styles.glassTint}>
           {routes.map((route) => {
             const selected = state.routes[state.index]?.key === route.key;
@@ -71,12 +71,12 @@ const styles = StyleSheet.create({
   glass: {
     width: '100%',
     maxWidth: 520,
-    borderRadius: 28,
+    borderRadius: 40,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.8)',
-    shadowColor: '#183B38',
-    shadowOpacity: 0.16,
+    borderColor: 'rgba(255,255,255,0.12)',
+    shadowColor: '#000000',
+    shadowOpacity: 0.35,
     shadowRadius: 24,
     shadowOffset: { width: 0, height: 8 },
     elevation: 8,
@@ -85,14 +85,14 @@ const styles = StyleSheet.create({
     minHeight: 70,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.68)',
+    backgroundColor: 'rgba(28,28,30,0.58)',
     paddingHorizontal: 6,
     paddingVertical: 5,
     gap: 3,
   },
   tabItem: { flex: 1 },
   tabButton: { flex: 1, minHeight: 58, paddingHorizontal: 2 },
-  selectedTabButton: { backgroundColor: 'rgba(221,243,239,0.82)', borderRadius: 20 },
+  selectedTabButton: { backgroundColor: 'rgba(48,209,88,0.12)', borderRadius: 32 },
   tabContent: { alignItems: 'center', justifyContent: 'center', gap: 3 },
   tabLabel: { color: colors.muted, fontSize: 10, fontWeight: '600', letterSpacing: 0.1 },
   selectedTabLabel: { color: colors.primaryDark, fontWeight: '700' },

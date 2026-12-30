@@ -63,6 +63,10 @@ export default function MyDayScreen() {
   const [errorMessage, setErrorMessage] = useState('');
   const [doseFeedback, setDoseFeedback] = useState('');
   const today = localDateKey(new Date());
+  const completedDoses = treatments.filter((treatment) => treatment.doseTakenOn === today).length;
+  const progressPercent = treatments.length
+    ? Math.round((completedDoses / treatments.length) * 100)
+    : 0;
 
   useEffect(() => {
     if (!doseFeedback) return;
@@ -175,9 +179,35 @@ export default function MyDayScreen() {
           title="My Day"
           trailing={<AnimatedButton title="Sign out" onPress={handleSignOut} variant="plain" />}
         />
+        <Surface style={styles.summaryCard}>
+          <View style={styles.summaryHeader}>
+            <View style={styles.summaryTitleGroup}>
+              <Text style={styles.summaryEyebrow}>DAILY OVERVIEW</Text>
+              <Text style={styles.summaryTitle}>Dose progress</Text>
+            </View>
+            <View style={styles.scheduleBadge}>
+              <Text style={styles.scheduleBadgeText}>
+                {loading ? 'Loading' : `${treatments.length} scheduled`}
+              </Text>
+            </View>
+          </View>
+          <View style={styles.progressSummary}>
+            <View style={styles.progressMetric}>
+              <Text style={styles.progressCount}>
+                {loading ? '—' : `${completedDoses}/${treatments.length}`}
+              </Text>
+              <Text style={styles.progressCaption}>doses taken</Text>
+            </View>
+            <Text style={styles.progressPercent}>
+              {loading ? '—' : `${progressPercent}%`}
+            </Text>
+          </View>
+          <View style={styles.progressTrack}>
+            <View style={[styles.progressFill, { width: `${progressPercent}%` }]} />
+          </View>
+        </Surface>
         <View style={styles.sectionHeader}>
           <SectionTitle>Today’s treatments</SectionTitle>
-          <Text style={uiStyles.small}>{treatments.length} scheduled</Text>
         </View>
         {errorMessage ? <Text accessibilityRole="alert" style={styles.message}>{errorMessage}</Text> : null}
         {doseFeedback ? (
@@ -251,24 +281,43 @@ export default function MyDayScreen() {
 }
 
 const styles = StyleSheet.create({
-  sectionHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 2 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'baseline', marginTop: 2 },
+  summaryCard: { padding: 20, gap: 18 },
+  summaryHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  summaryTitleGroup: { gap: 4 },
+  summaryEyebrow: { color: colors.muted, fontSize: 10, fontWeight: '700', letterSpacing: 1.15 },
+  summaryTitle: { color: colors.text, fontSize: 18, fontWeight: '600' },
+  scheduleBadge: {
+    backgroundColor: colors.infoTint,
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  scheduleBadgeText: { color: colors.info, fontSize: 12, fontWeight: '700' },
+  progressSummary: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
+  progressMetric: { flexDirection: 'row', alignItems: 'baseline', gap: 9 },
+  progressCount: { color: colors.primary, fontSize: 38, fontWeight: '700', letterSpacing: -1.4 },
+  progressCaption: { color: colors.muted, fontSize: 14 },
+  progressPercent: { color: colors.primary, fontSize: 18, fontWeight: '700', paddingBottom: 5 },
+  progressTrack: { height: 6, backgroundColor: colors.border, borderRadius: 3, overflow: 'hidden' },
+  progressFill: { height: '100%', backgroundColor: colors.primary, borderRadius: 3 },
   message: { color: colors.danger, fontSize: 14, lineHeight: 20 },
   doseFeedback: {
     alignSelf: 'flex-start',
     backgroundColor: colors.primaryTint,
-    borderRadius: 16,
+    borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   doseFeedbackText: { color: colors.primaryDark, fontSize: 13, fontWeight: '600' },
   emptyTitle: { color: colors.text, fontSize: 18, fontWeight: '700' },
-  treatmentCard: { padding: 14, gap: 10 },
+  treatmentCard: { padding: 16, gap: 12 },
   treatmentTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   treatmentDetails: { flex: 1, gap: 3 },
   medicationName: { color: colors.text, fontSize: 16, fontWeight: '700' },
   checkButton: {
-    minWidth: 76,
-    minHeight: 48,
+    minWidth: 80,
+    minHeight: 44,
     paddingHorizontal: 12,
   },
   doseRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
