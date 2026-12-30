@@ -21,6 +21,7 @@ import { colors } from '../components/medi-flow-theme';
 type CheckoutItem = { id: string; name: string; category: string; quantity: number };
 
 const FALLBACK_PHARMACY_ID = '7JzWjTN3eojXFOxwNpAw';
+const PAYMENT_PENDING_MESSAGE = 'Payment submitted. Waiting for server confirmation…';
 
 function parseCart(rawCart: string, productId?: string, productName?: string): CheckoutItem[] {
   if (!rawCart) {
@@ -163,7 +164,7 @@ export default function CheckoutScreen() {
       if (paymentError && paymentError.code !== 'Canceled') {
         setPharmacyError(`Payment failed: ${paymentError.message}`);
       } else if (!paymentError) {
-        setPharmacyError('Payment submitted. Waiting for server confirmation…');
+        setPharmacyError(PAYMENT_PENDING_MESSAGE);
       }
     } catch (error) {
       setPharmacyError(error instanceof Error ? error.message : 'Could not prepare the payment.');
@@ -244,7 +245,14 @@ export default function CheckoutScreen() {
           </Text>
         </Surface>
 
-        {pharmacyError ? <Text accessibilityRole="alert" style={styles.error}>{pharmacyError}</Text> : null}
+        {pharmacyError && !(orderStatus === 'paid' && pharmacyError === PAYMENT_PENDING_MESSAGE) ? (
+          <Text
+            accessibilityRole={pharmacyError === PAYMENT_PENDING_MESSAGE ? undefined : 'alert'}
+            style={pharmacyError === PAYMENT_PENDING_MESSAGE ? styles.info : styles.error}
+          >
+            {pharmacyError}
+          </Text>
+        ) : null}
         <AnimatedButton
           title={loading ? 'Preparing secure payment…' : 'Pay delivery fee · €2.50'}
           onPress={handlePayDelivery}
@@ -271,6 +279,7 @@ const styles = StyleSheet.create({
   itemName: { color: colors.text, fontSize: 16, fontWeight: '700' },
   quantity: { color: colors.text, fontSize: 15, fontWeight: '700' },
   paymentNotice: { color: colors.muted, fontSize: 13, lineHeight: 19, paddingTop: 4 },
+  info: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   pharmacyOption: {
     minHeight: 56,
     flexDirection: 'row',

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Tabs } from 'expo-router';
+import { Stack, Tabs } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StripeProvider } from '@stripe/stripe-react-native';
 import { AuthProvider, useAuth } from '../context/auth';
@@ -16,6 +16,16 @@ function RootNavigator() {
     if (!loading) SplashScreen.hide();
   }, [loading]);
 
+  if (loading) return null;
+
+  if (!user) {
+    return (
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="sign-in" />
+      </Stack>
+    );
+  }
+
   return (
     <Tabs
       tabBar={(props) => <AppTabs {...props} />}
@@ -31,15 +41,10 @@ function RootNavigator() {
         },
       }}
     >
-      <Tabs.Protected guard={!!user}>
-        <Tabs.Screen name="index" options={{ title: 'My Day', tabBarLabel: 'My Day' }} />
-        <Tabs.Screen name="store" options={{ title: 'Store', tabBarLabel: 'Store' }} />
-        <Tabs.Screen name="booking" options={{ title: 'Booking', tabBarLabel: 'Booking' }} />
-        <Tabs.Screen name="checkout" options={{ title: 'Checkout', tabBarLabel: 'Checkout' }} />
-      </Tabs.Protected>
-      <Tabs.Protected guard={!user}>
-        <Tabs.Screen name="sign-in" options={{ title: 'Sign in', href: null }} />
-      </Tabs.Protected>
+      <Tabs.Screen name="index" options={{ title: 'My Day', tabBarLabel: 'My Day' }} />
+      <Tabs.Screen name="store" options={{ title: 'Store', tabBarLabel: 'Store' }} />
+      <Tabs.Screen name="booking" options={{ title: 'Booking', tabBarLabel: 'Booking' }} />
+      <Tabs.Screen name="checkout" options={{ title: 'Checkout', tabBarLabel: 'Checkout' }} />
     </Tabs>
   );
 }
